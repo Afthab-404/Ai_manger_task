@@ -134,9 +134,10 @@ Today's date: ${new Date().toLocaleDateString()}.`;
 
     res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
     res.end();
-  } catch (err) {
+  } catch (err: unknown) {
     req.log.error(err, "OpenAI streaming error");
-    res.write(`data: ${JSON.stringify({ error: "AI request failed" })}\n\n`);
+    const message = err instanceof Error ? err.message : "AI request failed";
+    res.write(`data: ${JSON.stringify({ error: message })}\n\n`);
     res.end();
   }
 });

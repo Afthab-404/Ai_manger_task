@@ -147,9 +147,23 @@ export function Chatbot() {
         body: JSON.stringify({ content: userContent }),
       });
 
+      if (!resp.ok) {
+        let errMsg = "Request failed. Please try again.";
+        if (resp.status === 429) errMsg = "⚠️ OpenAI quota exceeded. Please add billing credits at platform.openai.com, then try again.";
+        else if (resp.status === 401) errMsg = "⚠️ Invalid OpenAI API key. Please check your OPENAI_API_KEY secret.";
+        setMessages(prev => {
+          const updated = [...prev];
+          updated[updated.length - 1] = { role: "assistant", content: errMsg };
+          return updated;
+        });
+        setStreaming(false);
+        return;
+      }
+
       const reader = resp.body?.getReader();
       const decoder = new TextDecoder();
       let assistantText = "";
+      let gotContent = false;
 
       if (reader) {
         while (true) {
@@ -163,9 +177,22 @@ export function Chatbot() {
                 const data = JSON.parse(line.slice(6));
                 if (data.content) {
                   assistantText += data.content;
+                  gotContent = true;
                   setMessages(prev => {
                     const updated = [...prev];
                     updated[updated.length - 1] = { role: "assistant", content: assistantText };
+                    return updated;
+                  });
+                }
+                if (data.error) {
+                  const serverErr = data.error as string;
+                  let friendly = serverErr;
+                  if (serverErr.includes("quota") || serverErr.includes("429")) {
+                    friendly = "⚠️ OpenAI quota exceeded. Please add billing credits at platform.openai.com, then try again.";
+                  }
+                  setMessages(prev => {
+                    const updated = [...prev];
+                    updated[updated.length - 1] = { role: "assistant", content: friendly };
                     return updated;
                   });
                 }
@@ -177,10 +204,20 @@ export function Chatbot() {
           }
         }
       }
+
+      if (!gotContent && assistantText === "") {
+        setMessages(prev => {
+          const updated = [...prev];
+          if (updated[updated.length - 1]?.pending) {
+            updated[updated.length - 1] = { role: "assistant", content: "⚠️ No response received. Please check your OpenAI API key has available credits." };
+          }
+          return updated;
+        });
+      }
     } catch {
       setMessages(prev => {
         const updated = [...prev];
-        updated[updated.length - 1] = { role: "assistant", content: "Sorry, something went wrong. Please try again." };
+        updated[updated.length - 1] = { role: "assistant", content: "⚠️ Connection error. Please try again." };
         return updated;
       });
     } finally {
